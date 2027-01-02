@@ -60,42 +60,28 @@ export function Checkout() {
   const navigate = useNavigate()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [paymentForm, setPaymentForm] = useState(null)
   const delivery = subtotal >= 1499 || subtotal === 0 ? 0 : 100
 
   useEffect(() => {
     if (!authLoading && !user) navigate('/login?redirect=%2Fcheckout', { replace: true })
   }, [user, authLoading, navigate])
 
-  useEffect(() => {
-    if (!paymentForm) return
-    const form = document.createElement('form')
-    form.method = 'POST'
-    form.action = paymentForm.action
-    for (const [name, value] of Object.entries(paymentForm.fields)) {
-      const input = document.createElement('input')
-      input.type = 'hidden'
-      input.name = name
-      input.value = value
-      form.appendChild(input)
-    }
-    document.body.appendChild(form)
-    form.submit()
-  }, [paymentForm])
-
   const submit = async (event) => {
     event.preventDefault()
     setError('')
     setBusy(true)
     const form = new FormData(event.currentTarget)
-    const deliveryAddress = Object.fromEntries(['fullName', 'phone', 'email', 'address', 'city', 'area', 'instructions'].map((key) => [key, form.get(key)]))
+    const deliveryAddress = Object.fromEntries(
+      ['fullName', 'phone', 'email', 'address', 'city', 'area', 'instructions'].map((key) => [key, form.get(key)])
+    )
     try {
       const response = await api('/orders', {
         method: 'POST',
         body: { deliveryAddress, paymentMethod: form.get('paymentMethod') },
       })
-      if (response.data.payment) {
-        setPaymentForm(response.data.payment)
+      if (response.data.payment?.paymentUrl) {
+        // Khalti: redirect the browser to Khalti's hosted payment page
+        window.location.href = response.data.payment.paymentUrl
       } else {
         await clearCart()
         navigate(`/orders?created=${encodeURIComponent(response.data.order.orderNumber)}`)
@@ -106,5 +92,5 @@ export function Checkout() {
     }
   }
 
-  return <><Header /><main className="mx-auto min-h-[60vh] max-w-5xl px-4 py-10 sm:px-6"><h1 className="text-3xl font-black">Checkout</h1>{!items.length ? <div className="mt-6 rounded-2xl bg-white p-6 text-slate-600">Your cart is empty. <button onClick={() => navigate('/shop')} className="font-bold text-brand-700">Continue shopping</button></div> : <div className="mt-8 grid gap-8 lg:grid-cols-2"><form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6"><h2 className="font-black">Delivery details</h2>{error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<input name="fullName" required maxLength="100" defaultValue={user?.fullName || ''} placeholder="Full name" autoComplete="name" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="phone" required maxLength="30" defaultValue={user?.phone || ''} placeholder="Phone number" autoComplete="tel" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="email" required type="email" defaultValue={user?.email || ''} placeholder="Email address" autoComplete="email" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="address" required maxLength="300" placeholder="Street address" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><div className="grid grid-cols-2 gap-3"><input name="city" required placeholder="City" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="area" placeholder="Area (optional)" className="w-full rounded-xl border border-slate-200 px-4 py-3" /></div><textarea name="instructions" maxLength="500" placeholder="Delivery instructions (optional)" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><label className="block text-sm font-bold">Payment method<select name="paymentMethod" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal"><option value="cod">Cash on Delivery</option><option value="esewa">eSewa</option></select></label><button disabled={busy} className="w-full rounded-full bg-brand-600 py-3.5 font-bold text-white disabled:opacity-60">{busy ? 'Preparing order…' : 'Place order'}</button></form><aside className="h-fit rounded-2xl bg-brand-900 p-6 text-white"><h2 className="text-xl font-black">Order summary</h2><div className="mt-5 space-y-3">{items.map((item) => <div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.name} × {item.quantity}</span><span>Rs. {item.price * item.quantity}</span></div>)}</div><div className="mt-5 space-y-2 border-t border-white/20 pt-4 text-sm"><div className="flex justify-between"><span>Subtotal</span><span>Rs. {subtotal}</span></div><div className="flex justify-between"><span>Delivery</span><span>{delivery ? `Rs. ${delivery}` : 'Free'}</span></div><div className="flex justify-between pt-2 text-base font-black"><span>Total</span><span>Rs. {subtotal + delivery}</span></div></div></aside></div>}</main><Footer /></>
+  return <><Header /><main className="mx-auto min-h-[60vh] max-w-5xl px-4 py-10 sm:px-6"><h1 className="text-3xl font-black">Checkout</h1>{!items.length ? <div className="mt-6 rounded-2xl bg-white p-6 text-slate-600">Your cart is empty. <button onClick={() => navigate('/shop')} className="font-bold text-brand-700">Continue shopping</button></div> : <div className="mt-8 grid gap-8 lg:grid-cols-2"><form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-100 bg-white p-6"><h2 className="font-black">Delivery details</h2>{error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<input name="fullName" required maxLength="100" defaultValue={user?.fullName || ''} placeholder="Full name" autoComplete="name" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="phone" required maxLength="30" defaultValue={user?.phone || ''} placeholder="Phone number" autoComplete="tel" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="email" required type="email" defaultValue={user?.email || ''} placeholder="Email address" autoComplete="email" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="address" required maxLength="300" placeholder="Street address" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><div className="grid grid-cols-2 gap-3"><input name="city" required placeholder="City" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><input name="area" placeholder="Area (optional)" className="w-full rounded-xl border border-slate-200 px-4 py-3" /></div><textarea name="instructions" maxLength="500" placeholder="Delivery instructions (optional)" className="w-full rounded-xl border border-slate-200 px-4 py-3" /><label className="block text-sm font-bold">Payment method<select name="paymentMethod" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-normal"><option value="cod">Cash on Delivery</option><option value="khalti">Khalti</option></select></label><button disabled={busy} className="w-full rounded-full bg-brand-600 py-3.5 font-bold text-white disabled:opacity-60">{busy ? 'Preparing order…' : 'Place order'}</button></form><aside className="h-fit rounded-2xl bg-brand-900 p-6 text-white"><h2 className="text-xl font-black">Order summary</h2><div className="mt-5 space-y-3">{items.map((item) => <div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.name} × {item.quantity}</span><span>Rs. {item.price * item.quantity}</span></div>)}</div><div className="mt-5 space-y-2 border-t border-white/20 pt-4 text-sm"><div className="flex justify-between"><span>Subtotal</span><span>Rs. {subtotal}</span></div><div className="flex justify-between"><span>Delivery</span><span>{delivery ? `Rs. ${delivery}` : 'Free'}</span></div><div className="flex justify-between pt-2 text-base font-black"><span>Total</span><span>Rs. {subtotal + delivery}</span></div></div></aside></div>}</main><Footer /></>
 }

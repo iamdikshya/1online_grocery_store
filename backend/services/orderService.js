@@ -4,7 +4,7 @@ const Cart = require('../models/Cart');
 const Order = require('../models/Order');
 const Payment = require('../models/Payment');
 const Product = require('../models/Product');
-const { getEsewaSandboxConfig } = require('./esewaService');
+const { getKhaltiConfig } = require('./khaltiService');
 
 function invalidOrder(message, status = 400) {
   const error = new Error(message);
@@ -35,10 +35,12 @@ function validateDeliveryAddress(value) {
 
 async function createOrderFromCart(user, body) {
   const paymentMethod = body.paymentMethod;
-  if (!['esewa', 'cod'].includes(paymentMethod)) {
-    throw invalidOrder('Payment method must be eSewa or Cash on Delivery');
+  if (!['khalti', 'cod'].includes(paymentMethod)) {
+    throw invalidOrder('Payment method must be Khalti or Cash on Delivery');
   }
-  if (paymentMethod === 'esewa') getEsewaSandboxConfig();
+  // Validate Khalti is configured before accepting the order
+  if (paymentMethod === 'khalti') getKhaltiConfig();
+
   const deliveryAddress = validateDeliveryAddress(body.deliveryAddress);
   const session = await mongoose.startSession();
   let result;
@@ -57,7 +59,10 @@ async function createOrderFromCart(user, body) {
           { new: true, session },
         );
         if (!product) {
-          throw invalidOrder('A product in your cart is unavailable or has insufficient stock. Review your cart and try again.', 409);
+          throw invalidOrder(
+            'A product in your cart is unavailable or has insufficient stock. Review your cart and try again.',
+            409,
+          );
         }
         items.push({
           product: product._id,
@@ -71,6 +76,7 @@ async function createOrderFromCart(user, body) {
       const deliveryCharge = subtotal >= 1499 ? 0 : 100;
       const grandTotal = subtotal + deliveryCharge;
       const orderNumber = `FB-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
       const [order] = await Order.create([{
         orderNumber,
         user: user._id,
@@ -85,13 +91,10 @@ async function createOrderFromCart(user, body) {
         paymentMethod,
       }], { session });
 
-      const transactionUuid = paymentMethod === 'esewa'
-        ? `${orderNumber}-${crypto.randomBytes(4).toString('hex')}`
-        : undefined;
+      // transactionUuid (pidx) is assigned later by Khalti's initiate response
       const [payment] = await Payment.create([{
         order: order._id,
         provider: paymentMethod,
-        transactionUuid,
         amount: grandTotal,
         status: 'Pending',
       }], { session });

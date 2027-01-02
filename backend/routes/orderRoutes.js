@@ -5,9 +5,9 @@ const Payment = require('../models/Payment');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const { createOrderFromCart } = require('../services/orderService');
 const {
-  createEsewaForm,
-  reconcileEsewaPayment,
-} = require('../services/esewaService');
+  initiateKhaltiPayment,
+  reconcileKhaltiPayment,
+} = require('../services/khaltiService');
 
 const router = express.Router();
 router.use(authenticate);
@@ -37,9 +37,12 @@ router.post('/', async (req, res, next) => {
   try {
     const { order, payment } = await createOrderFromCart(req.user, req.body);
     const response = { success: true, data: { order } };
-    if (payment.provider === 'esewa') {
-      response.data.payment = createEsewaForm(order, payment);
+
+    if (payment.provider === 'khalti') {
+      const { pidx, paymentUrl } = await initiateKhaltiPayment(order, payment);
+      response.data.payment = { pidx, paymentUrl };
     }
+
     res.status(201).json(response);
   } catch (error) { next(error); }
 });
@@ -54,20 +57,21 @@ router.patch('/:id/cancel', async (req, res, next) => {
     if (!requestedOrder) {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
-    if (requestedOrder.paymentMethod === 'esewa') {
-      const reconciliation = await reconcileEsewaPayment(
+
+    if (requestedOrder.paymentMethod === 'khalti') {
+      const reconciliation = await reconcileKhaltiPayment(
         requestedOrder.id,
         req.user.role === 'admin' ? null : req.user.id,
       );
       if (reconciliation.paymentStatus === 'Paid') {
         return res.status(409).json({
           success: false,
-          message: 'eSewa confirmed this payment. The paid order cannot be cancelled here.',
+          message: 'Khalti confirmed this payment. The paid order cannot be cancelled here.',
         });
       }
       return res.status(409).json({
         success: false,
-        message: 'eSewa has not confirmed a completed or terminally failed transaction. The order remains pending and its reserved stock was not released.',
+        message: 'Khalti has not confirmed a completed or terminally failed transaction. The order remains pending.',
       });
     }
 
@@ -88,15 +92,14 @@ router.patch('/:id/cancel', async (req, res, next) => {
           throw error;
         }
         await Promise.all(order.items.map(({ product, quantity }) =>
-          require('../models/Product').updateOne({ _id: product }, { $inc: { stock: quantity } }, { session }),
+          require('../models/Product').updateOne(
+            { _id: product },
+            { $inc: { stock: quantity } },
+            { session },
+          ),
         ));
         order.status = 'Cancelled';
         await order.save({ session });
-        if (order.paymentMethod === 'esewa') {
-          order.paymentStatus = 'Failed';
-          await order.save({ session });
-          await Payment.updateMany({ order: order._id, status: 'Pending' }, { status: 'Failed' }, { session });
-        }
       });
     } finally {
       await session.endSession();
@@ -108,12 +111,12 @@ router.patch('/:id/cancel', async (req, res, next) => {
 router.patch('/:id/status', requireAdmin, async (req, res, next) => {
   try {
     const allowedTransitions = {
-      Pending: ['Confirmed'],
-      Confirmed: ['Processing'],
+      Pending:    ['Confirmed'],
+      Confirmed:  ['Processing'],
       Processing: ['Shipped'],
-      Shipped: ['Delivered'],
-      Delivered: [],
-      Cancelled: [],
+      Shipped:    ['Delivered'],
+      Delivered:  [],
+      Cancelled:  [],
     };
     if (!mongoose.isValidObjectId(req.params.id) || !Object.hasOwn(allowedTransitions, req.body?.status)) {
       return res.status(400).json({ success: false, message: 'Provide a valid order and status' });

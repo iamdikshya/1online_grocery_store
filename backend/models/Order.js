@@ -25,7 +25,7 @@ const orderSchema = new mongoose.Schema({
   grandTotal: { type: Number, required: true, min: 0 },
   status: { type: String, enum: ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'], default: 'Pending' },
   paymentStatus: { type: String, enum: ['Pending', 'Paid', 'Failed', 'Refunded'], default: 'Pending' },
-  paymentMethod: { type: String, enum: ['esewa', 'cod'], required: true },
+  paymentMethod: { type: String, enum: ['khalti', 'cod'], required: true },
   orderNumber: { type: String, required: true, unique: true },
 }, { timestamps: true });
 
